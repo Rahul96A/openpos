@@ -1,11 +1,20 @@
 import { useState } from "react";
 import PosView from "./PosView";
 import AdminView from "./AdminView";
+import OrdersView from "./OrdersView";
 import "./App.css";
+
+const TABS = [
+  { id: "pos", label: "Sale" },
+  { id: "orders", label: "Orders" },
+  { id: "admin", label: "Catalog" },
+];
 
 export default function App() {
   const [view, setView] = useState("pos");
   const [error, setError] = useState(null);
+
+  const go = (id) => { setView(id); setError(null); };
 
   return (
     <div className="app">
@@ -13,14 +22,17 @@ export default function App() {
         <h1>OpenPOS</h1>
         <span className="tag">open-source point of sale</span>
         <nav className="tabs">
-          <button className={view === "pos" ? "tab active" : "tab"} onClick={() => { setView("pos"); setError(null); }}>Sale</button>
-          <button className={view === "admin" ? "tab active" : "tab"} onClick={() => { setView("admin"); setError(null); }}>Catalog</button>
+          {TABS.map((t) => (
+            <button key={t.id} className={view === t.id ? "tab active" : "tab"} onClick={() => go(t.id)}>{t.label}</button>
+          ))}
         </nav>
       </header>
 
       {error && <div className="banner error">{error}</div>}
 
-      {view === "pos" ? <PosView onError={setError} /> : <AdminView onError={setError} />}
+      {view === "pos" && <PosView onError={setError} />}
+      {view === "orders" && <OrdersView onError={setError} />}
+      {view === "admin" && <AdminView onError={setError} />}
 
       <footer className="foot">
         Demo build — the <strong>sandbox</strong> provider moves no real money. Add Razorpay

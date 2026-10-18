@@ -3,6 +3,7 @@ import { api } from "./api";
 import { formatMoney } from "./money";
 
 const blank = { sku: "", name: "", description: "", priceRupees: "", currency: "INR", stockQty: 0, isActive: true };
+const KEY_STORE = "openpos.adminKey";
 
 function toForm(p) {
   return {
@@ -12,16 +13,63 @@ function toForm(p) {
   };
 }
 
+function readStoredKey() {
+  try { return localStorage.getItem(KEY_STORE) ?? ""; } catch { return ""; }
+}
+
 export default function AdminView({ onError }) {
+  const [gate, setGate] = useState("checking"); // checking | locked | open
+  const [adminKey, setAdminKey] = useState(readStoredKey());
+  const [keyInput, setKeyInput] = useState("");
+
   const [products, setProducts] = useState([]);
-  const [editingId, setEditingId] = useState(null); // product id, or "new", or null
+  const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { reload(); }, []);
+  // Decide whether a key is needed, and validate any stored one.
+  useEffect(() => {
+    (async () => {
+      try {
+        const { required } = await api.adminAuthRequired();
+        if (!required) { setGate("open"); return; }
+        const stored = readStoredKey();
+        if (stored) {
+          try { await api.adminPing(stored); setAdminKey(stored); setGate("open"); return; }
+          catch { /* fall through to locked */ }
+        }
+        setGate("locked");
+      } catch (e) {
+        onError(e.message);
+        setGate("locked");
+      }
+    })();
+  }, []);
+
+  useEffect(() => { if (gate === "open") reload(); }, [gate]);
 
   function reload() {
     api.listProducts(true).then(setProducts).catch((e) => onError(e.message));
+  }
+
+  async function unlock(e) {
+    e.preventDefault();
+    onError(null);
+    try {
+      await api.adminPing(keyInput);
+      try { localStorage.setItem(KEY_STORE, keyInput); } catch { /* ignore */ }
+      setAdminKey(keyInput);
+      setGate("open");
+    } catch {
+      onError("Invalid admin key.");
+    }
+  }
+
+  function lock() {
+    try { localStorage.removeItem(KEY_STORE); } catch { /* ignore */ }
+    setAdminKey("");
+    setKeyInput("");
+    setGate("locked");
   }
 
   function startNew() { setEditingId("new"); setForm(blank); onError(null); }
@@ -49,12 +97,12 @@ export default function AdminView({ onError }) {
     onError(null);
     setBusy(true);
     try {
-      if (editingId === "new") await api.createProduct(body);
-      else await api.updateProduct(editingId, body);
+      if (editingId === "new") await api.createProduct(body, adminKey);
+      else await api.updateProduct(editingId, body, adminKey);
       cancel();
       reload();
     } catch (e) {
-      onError(e.message);
+      onError(e.status === 401 ? "Admin key rejected — please unlock again." : e.message);
     } finally {
       setBusy(false);
     }
@@ -64,16 +112,35 @@ export default function AdminView({ onError }) {
     if (!window.confirm(`Delete "${p.name}"? Past bills keep their own snapshot.`)) return;
     onError(null);
     setBusy(true);
-    try { await api.deleteProduct(p.id); reload(); }
-    catch (e) { onError(e.message); }
+    try { await api.deleteProduct(p.id, adminKey); reload(); }
+    catch (e) { onError(e.status === 401 ? "Admin key rejected — please unlock again." : e.message); }
     finally { setBusy(false); }
+  }
+
+  if (gate === "checking") return <main className="admin"><p className="muted">Checking access…</p></main>;
+
+  if (gate === "locked") {
+    return (
+      <main className="admin">
+        <h2>Catalog — admin access</h2>
+        <form className="unlock" onSubmit={unlock}>
+          <p className="muted">This catalog is protected. Enter the admin key to manage products.</p>
+          <input type="password" placeholder="Admin key" value={keyInput}
+            onChange={(e) => setKeyInput(e.target.value)} autoFocus />
+          <button className="primary compact" type="submit">Unlock</button>
+        </form>
+      </main>
+    );
   }
 
   return (
     <main className="admin">
       <div className="admin-head">
         <h2>Catalog management</h2>
-        <button className="primary compact" onClick={startNew}>+ Add product</button>
+        <div className="admin-actions">
+          <button className="primary compact" onClick={startNew}>+ Add product</button>
+          {adminKey && <button className="link" onClick={lock}>Lock</button>}
+        </div>
       </div>
 
       {editingId && (

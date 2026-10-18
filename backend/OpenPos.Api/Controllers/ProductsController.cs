@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using OpenPos.Api.Auth;
 using OpenPos.Api.Data;
 using OpenPos.Api.Dtos;
 using OpenPos.Api.Models;
@@ -31,6 +32,7 @@ public class ProductsController : ControllerBase
     }
 
     [HttpPost]
+    [AdminAuthorize]
     public async Task<ActionResult<ProductDto>> Create(CreateProductRequest req)
     {
         if (string.IsNullOrWhiteSpace(req.Sku) || string.IsNullOrWhiteSpace(req.Name))
@@ -56,6 +58,7 @@ public class ProductsController : ControllerBase
 
     /// <summary>Update a product. SKU may change but must stay unique.</summary>
     [HttpPut("{id:guid}")]
+    [AdminAuthorize]
     public async Task<ActionResult<ProductDto>> Update(Guid id, UpdateProductRequest req)
     {
         var p = await _db.Products.FirstOrDefaultAsync(x => x.Id == id);
@@ -87,6 +90,7 @@ public class ProductsController : ControllerBase
     /// own name/price snapshot and reference the product only by id.
     /// </summary>
     [HttpDelete("{id:guid}")]
+    [AdminAuthorize]
     public async Task<IActionResult> Delete(Guid id)
     {
         var p = await _db.Products.FirstOrDefaultAsync(x => x.Id == id);

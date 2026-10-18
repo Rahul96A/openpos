@@ -188,3 +188,46 @@ h2 { font-size: 1rem; color: var(--muted); text-transform: uppercase; letter-spa
   background: var(--panel-2); border: 1px solid var(--border); color: var(--text); font-size: 0.85rem;
 }
 .mini.danger { color: #ff9b9b; border-color: #5c2b2b; }
+
+/* ---- Admin login / actions ---- */
+.admin-actions { display: flex; align-items: center; gap: 12px; }
+.unlock { display: flex; flex-direction: column; gap: 10px; max-width: 320px; margin-top: 8px; }
+.unlock input {
+  padding: 10px 12px; background: var(--panel-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px;
+}
+
+/* ---- Orders ---- */
+.orders {
+  margin-top: 16px; background: var(--panel);
+  border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+}
+.orders-head { display: flex; align-items: center; justify-content: space-between; }
+.orders-head select {
+  padding: 6px 10px; background: var(--panel-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px;
+}
+.pill.warn { background: rgba(230, 126, 34, 0.18); color: var(--warn); }
+
+/* ---- Receipt modal ---- */
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);
+  display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+}
+.receipt-card {
+  width: 360px; max-width: 100%; background: var(--panel);
+  border: 1px solid var(--border); border-radius: 14px; padding: 20px;
+}
+.receipt-top { display: flex; align-items: flex-start; justify-content: space-between; }
+.receipt-top h3 { margin: 0; }
+.small { font-size: 0.8rem; }
+.receipt-lines { list-style: none; margin: 14px 0; padding: 0; }
+.receipt-lines li { display: flex; justify-content: space-between; padding: 4px 0; }
+.receipt-totals { border-top: 1px dashed var(--border); padding-top: 10px; }
+.receipt-btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+
+@media print {
+  .topbar, .orders-head, .ptable, .banner, .foot, .receipt-btns { display: none !important; }
+  .modal-backdrop { position: static; background: none; padding: 0; }
+  .receipt-card { border: none; width: auto; }
+}

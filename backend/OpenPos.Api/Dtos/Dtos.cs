@@ -34,6 +34,9 @@ public record OrderDto(Guid Id, string OrderNumber, string Status, string Curren
         o.Payment is null ? null : PaymentDto.From(o.Payment));
 }
 
+public record OrderSummaryDto(Guid Id, string OrderNumber, string Status, string Currency,
+    long TotalMinor, int ItemCount, string? PaymentStatus, DateTimeOffset CreatedAt);
+
 // ---- Payments ----
 public record StartPaymentRequest(string? Provider, string? Method, string? CustomerEmail, string? ReturnUrl);
 

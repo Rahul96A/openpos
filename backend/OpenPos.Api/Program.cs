@@ -31,6 +31,21 @@ if (razorpayOptions.IsConfigured)
             sp.GetRequiredService<ILogger<RazorpayPaymentProvider>>()));
 }
 
+// Pine Labs Plural — official Online APIs. Same pattern: options always
+// present; the provider is registered only when UAT/live credentials exist.
+builder.Services.AddHttpClient();
+var pluralOptions = builder.Configuration.GetSection("Payments:Plural").Get<PluralOptions>()
+                    ?? new PluralOptions();
+builder.Services.AddSingleton(pluralOptions);
+if (pluralOptions.IsConfigured)
+{
+    builder.Services.AddSingleton<IPaymentProvider>(sp =>
+        new PluralPaymentProvider(
+            sp.GetRequiredService<PluralOptions>(),
+            sp.GetRequiredService<IHttpClientFactory>(),
+            sp.GetRequiredService<ILogger<PluralPaymentProvider>>()));
+}
+
 builder.Services.AddSingleton<PaymentProviderRegistry>();
 builder.Services.AddScoped<PaymentReconciler>();
 
@@ -62,3 +77,6 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+// Exposed so the integration test host (WebApplicationFactory<Program>) can boot the app.
+public partial class Program { }

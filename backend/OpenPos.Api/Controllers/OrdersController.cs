@@ -13,6 +13,30 @@ public class OrdersController : ControllerBase
     private readonly PosDbContext _db;
     public OrdersController(PosDbContext db) => _db = db;
 
+    /// <summary>List orders, most recent first. Optional status filter + paging.</summary>
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<OrderSummaryDto>>> List(
+        [FromQuery] string? status, [FromQuery] int skip = 0, [FromQuery] int take = 50)
+    {
+        take = Math.Clamp(take, 1, 200);
+        skip = Math.Max(0, skip);
+
+        // Order by OrderNumber ("ORD-yyyyMMdd-####"), which sorts chronologically
+        // as text — SQLite can't ORDER BY a DateTimeOffset, and this keeps paging
+        // in the database rather than materializing the whole table.
+        var q = _db.Orders.AsNoTracking().OrderByDescending(o => o.OrderNumber).AsQueryable();
+        if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<OrderStatus>(status, true, out var s))
+            q = q.Where(o => o.Status == s);
+
+        var rows = await q.Skip(skip).Take(take)
+            .Select(o => new OrderSummaryDto(
+                o.Id, o.OrderNumber, o.Status.ToString(), o.Currency, o.TotalMinor,
+                o.Items.Count, o.Payment != null ? o.Payment.Status.ToString() : null, o.CreatedAt))
+            .ToListAsync();
+
+        return Ok(rows);
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<OrderDto>> Get(Guid id)
     {

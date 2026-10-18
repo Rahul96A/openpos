@@ -3,13 +3,20 @@
 const BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:5131/api";
 
 async function request(path, options = {}) {
+  const { adminKey, headers, ...rest } = options;
   const res = await fetch(`${BASE}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(adminKey ? { "X-Admin-Key": adminKey } : {}),
+      ...headers,
+    },
+    ...rest,
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(text || `${res.status} ${res.statusText}`);
+    const err = new Error(text || `${res.status} ${res.statusText}`);
+    err.status = res.status;
+    throw err;
   }
   return res.status === 204 ? null : res.json();
 }
@@ -18,13 +25,16 @@ export const api = {
   // Catalog
   listProducts: (includeInactive = false) =>
     request(`/products${includeInactive ? "?includeInactive=true" : ""}`),
-  createProduct: (body) =>
-    request("/products", { method: "POST", body: JSON.stringify(body) }),
-  updateProduct: (id, body) =>
-    request(`/products/${id}`, { method: "PUT", body: JSON.stringify(body) }),
-  deleteProduct: (id) => request(`/products/${id}`, { method: "DELETE" }),
+  createProduct: (body, adminKey) =>
+    request("/products", { method: "POST", body: JSON.stringify(body), adminKey }),
+  updateProduct: (id, body, adminKey) =>
+    request(`/products/${id}`, { method: "PUT", body: JSON.stringify(body), adminKey }),
+  deleteProduct: (id, adminKey) =>
+    request(`/products/${id}`, { method: "DELETE", adminKey }),
 
   // Orders
+  listOrders: (status) =>
+    request(`/orders${status ? `?status=${encodeURIComponent(status)}` : ""}`),
   createOrder: (items, taxRateBps) =>
     request("/orders", { method: "POST", body: JSON.stringify({ items, taxRateBps }) }),
   getOrder: (id) => request(`/orders/${id}`),
@@ -39,4 +49,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ outcome }),
     }),
+
+  // Admin auth
+  adminAuthRequired: () => request("/admin/auth-required"),
+  adminPing: (adminKey) => request("/admin/ping", { adminKey }),
 };

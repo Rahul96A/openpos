@@ -15,12 +15,15 @@ APIs for merchants) can be added as a drop-in provider.
 - Product catalog (SKU, price, stock), seeded with a demo menu
 - Cart → bill with configurable tax rate
 - Orders with snapshotted line items and totals (prices frozen at sale time)
-- Pluggable payment providers resolved by name — **sandbox** + **Razorpay**
-  (official SDK, hosted Payment Links, webhook-reconciled)
+- Pluggable payment providers resolved by name — **sandbox**, **Razorpay**,
+  and **Pine Labs Plural** (all via official SDKs/APIs, webhook-reconciled)
 - Order lifecycle: `Pending → Paid` driven by the gateway outcome
 - Money stored in minor units (paise/cents) as integers — no float rounding
 - React POS UI: tap to add, charge, and settle a sale
-- **Catalog admin screen**: add / edit / delete products, show or hide them
+- **Order history + printable receipts** (Orders tab)
+- **Catalog admin screen**: add / edit / delete products, show or hide them,
+  protected by an admin-key gate
+- **Test suite**: xUnit unit + full HTTP integration tests
 
 ## Stack
 
@@ -28,6 +31,7 @@ APIs for merchants) can be added as a drop-in provider.
 |----------|-------------------------------------------|
 | Backend  | ASP.NET Core 10 Web API, EF Core (SQLite) |
 | Frontend | React 19 + Vite                           |
+| Tests    | xUnit + ASP.NET Core `WebApplicationFactory` |
 
 ## Project layout
 
@@ -36,9 +40,11 @@ PineLabs/
 ├─ backend/OpenPos.Api/      ASP.NET Core Web API
 │  ├─ Models/                Product, Order, OrderItem, Payment
 │  ├─ Data/PosDbContext.cs   EF Core context + demo seed
-│  ├─ Payments/              IPaymentProvider, sandbox + Razorpay, registry, reconciler
+│  ├─ Payments/              IPaymentProvider, sandbox + Razorpay + Plural, registry, reconciler
+│  ├─ Auth/                  AdminAuthorize (X-Admin-Key gate)
 │  ├─ Dtos/                  request/response contracts
-│  └─ Controllers/           Products, Orders, Payments
+│  └─ Controllers/           Products, Orders, Payments, Webhooks, Admin
+├─ backend/OpenPos.Api.Tests/  xUnit unit + integration tests
 ├─ frontend/                 React + Vite POS UI
 └─ OpenPos.sln
 ```
@@ -65,8 +71,10 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173, add products, **Create bill**, **Charge**, then
-**Simulate success** to settle the sandbox payment.
+Open http://localhost:5173. On **Sale**, add products, **Create bill**,
+**Charge**, then **Simulate success** to settle the sandbox payment. **Orders**
+shows history + printable receipts. **Catalog** manages products (unlock with
+`dev-admin-key` in Development).
 
 ## API
 
@@ -74,8 +82,10 @@ Open http://localhost:5173, add products, **Create bill**, **Charge**, then
 |--------|----------------------------------------|--------------------------------------|
 | GET    | `/api/products`                        | List catalog (`?includeInactive=true`) |
 | POST   | `/api/products`                        | Create a product                     |
-| PUT    | `/api/products/{id}`                   | Update a product                     |
-| DELETE | `/api/products/{id}`                   | Delete a product                     |
+| POST   | `/api/products`                        | Create a product *(admin)*           |
+| PUT    | `/api/products/{id}`                   | Update a product *(admin)*           |
+| DELETE | `/api/products/{id}`                   | Delete a product *(admin)*           |
+| GET    | `/api/orders`                          | List orders (`?status=&skip=&take=`) |
 | POST   | `/api/orders`                          | Create an order from product lines   |
 | GET    | `/api/orders/{id}`                     | Get an order (with items + payment)  |
 | GET    | `/api/payment-providers`               | List registered providers            |
@@ -83,10 +93,14 @@ Open http://localhost:5173, add products, **Create bill**, **Charge**, then
 | GET    | `/api/payments/{ref}`                  | Reconcile / poll payment status      |
 | POST   | `/api/payments/{ref}/simulate`         | **Sandbox only** — settle an intent  |
 | POST   | `/api/webhooks/razorpay`               | Razorpay webhook (signature-verified)|
+| POST   | `/api/webhooks/plural`                 | Plural webhook (re-fetches real status) |
+| GET    | `/api/admin/auth-required`             | Whether an admin key is required     |
+| GET    | `/api/admin/ping`                      | Validate an admin key *(admin)*      |
 
-The sandbox `/simulate` endpoint and the Razorpay webhook both funnel through
-one reconciler (`PaymentReconciler`), so order status is updated the same way
-regardless of provider.
+Endpoints marked *(admin)* require the `X-Admin-Key` header when an admin key
+is configured. The sandbox `/simulate`, the Razorpay webhook, and the Plural
+webhook all funnel through one idempotent reconciler (`PaymentReconciler`), so
+order status updates the same way regardless of provider.
 
 ## Razorpay (real gateway) — test mode
 
@@ -122,16 +136,74 @@ test keys, so the app runs on the sandbox alone out of the box.
    (e.g. `ngrok http 5131`) and use the tunnel URL in the dashboard. Until
    the webhook arrives, "I've paid — refresh status" polls the gateway.
 
-### Adding another provider (Stripe, Pine Labs Plural, a UPI PSP…)
+## Pine Labs Plural (real gateway) — UAT/sandbox
+
+`PluralPaymentProvider` integrates Pine Labs' **official Plural Online APIs**
+(the documented merchant integration, not a reverse-engineered one):
+OAuth2 client-credentials token → create order (`/api/pay/v1/orders`) →
+hosted `checkout_url` → authenticated status fetch (`/api/pay/v1/orders/{id}`).
+Dormant until UAT/live credentials are set.
+
+1. Get your **UAT** Client ID/Secret from the Plural dashboard
+   (Settings → Credentials) and configure them:
+
+   ```bash
+   cd backend/OpenPos.Api
+   dotnet user-secrets set "Payments:Plural:ClientId" "your_client_id"
+   dotnet user-secrets set "Payments:Plural:ClientSecret" "your_client_secret"
+   # BaseUrl defaults to the UAT host https://pluraluat.v2.pinepg.in
+   ```
+
+   `plural` then appears in the provider dropdown; charging creates a Plural
+   order and opens its hosted checkout.
+
+2. **Webhook** — add `https://<your-host>/api/webhooks/plural` in the
+   dashboard. Because Plural's webhook-signature scheme isn't publicly
+   documented, this endpoint does **not** trust the webhook body: it extracts
+   the order id and re-fetches the authoritative status from Plural over an
+   authenticated call before updating anything. A spoofed webhook therefore
+   can't mark an order paid. "I've paid — refresh status" does the same fetch
+   on demand.
+
+### Adding another provider (Stripe, a UPI PSP…)
 
 Implement `IPaymentProvider` with the provider's official SDK/test keys,
-register it in `Program.cs`, and (if it uses webhooks) add a signature-verified
-endpoint that calls `PaymentReconciler`. Set `Payments:DefaultProvider` to
-pick the default.
+register it in `Program.cs`, and (if it uses webhooks) add an endpoint that
+calls `PaymentReconciler`. Set `Payments:DefaultProvider` to pick the default.
 
 No card data, PANs, or credentials are ever stored by this app — hosted/
 tokenized gateway flows handle all sensitive data. Going live with card
 acceptance also means PCI-DSS scope and a real merchant agreement.
+
+## Admin access
+
+Catalog-mutating endpoints are gated by an `X-Admin-Key` header checked against
+`Admin:ApiKey`:
+
+- **Empty key (default in `appsettings.json`)** → gate off; anyone can edit.
+- **Key set** → the Catalog tab shows an unlock screen; the key is kept in the
+  browser and sent on create/edit/delete. The included Development config sets
+  `dev-admin-key` so the gate is on when you run locally.
+
+Set your own for anything real (never commit it):
+
+```bash
+dotnet user-secrets set "Admin:ApiKey" "a-long-random-string"
+```
+
+This is a pragmatic shared-key gate, not multi-user auth — swap in JWT/OIDC for
+real deployments.
+
+## Tests
+
+```bash
+dotnet test
+```
+
+`backend/OpenPos.Api.Tests` has xUnit **unit** tests (provider status mapping,
+the sandbox provider) and **integration** tests that boot the whole app with
+`WebApplicationFactory` against a throwaway SQLite DB — covering order-total
+math, the full sandbox payment flow, order history, and the admin-key gate.
 
 ## License
 
