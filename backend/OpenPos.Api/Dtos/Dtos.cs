@@ -13,6 +13,9 @@ public record ProductDto(Guid Id, string Sku, string Name, string? Description,
 public record CreateProductRequest(string Sku, string Name, string? Description,
     long PriceMinor, string Currency, int StockQty);
 
+public record UpdateProductRequest(string Sku, string Name, string? Description,
+    long PriceMinor, string Currency, int StockQty, bool IsActive);
+
 // ---- Orders ----
 public record CreateOrderLine(Guid ProductId, int Quantity);
 

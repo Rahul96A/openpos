@@ -15,13 +15,25 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-  listProducts: () => request("/products"),
+  // Catalog
+  listProducts: (includeInactive = false) =>
+    request(`/products${includeInactive ? "?includeInactive=true" : ""}`),
+  createProduct: (body) =>
+    request("/products", { method: "POST", body: JSON.stringify(body) }),
+  updateProduct: (id, body) =>
+    request(`/products/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteProduct: (id) => request(`/products/${id}`, { method: "DELETE" }),
+
+  // Orders
   createOrder: (items, taxRateBps) =>
     request("/orders", { method: "POST", body: JSON.stringify({ items, taxRateBps }) }),
   getOrder: (id) => request(`/orders/${id}`),
+
+  // Payments
   paymentProviders: () => request("/payment-providers"),
   startPayment: (orderId, body) =>
     request(`/orders/${orderId}/payment`, { method: "POST", body: JSON.stringify(body) }),
+  paymentStatus: (providerRef) => request(`/payments/${providerRef}`),
   simulatePayment: (providerRef, outcome) =>
     request(`/payments/${providerRef}/simulate`, {
       method: "POST",

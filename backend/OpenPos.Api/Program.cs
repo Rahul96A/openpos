@@ -14,11 +14,25 @@ builder.Services.AddDbContext<PosDbContext>(opt =>
 
 // --- Payment providers ---
 // The sandbox holds intent state in memory, so it must be a singleton.
-// Register real providers (Razorpay/Stripe/Plural/...) the same way and
-// set Payments:DefaultProvider in appsettings to switch the default.
 builder.Services.AddSingleton<SandboxPaymentProvider>();
 builder.Services.AddSingleton<IPaymentProvider>(sp => sp.GetRequiredService<SandboxPaymentProvider>());
+
+// Razorpay options are always available (the webhook reports 503 when the
+// secret is unset); the provider itself is only registered when keys exist,
+// so the app still runs out of the box on the sandbox alone.
+var razorpayOptions = builder.Configuration.GetSection("Payments:Razorpay").Get<RazorpayOptions>()
+                      ?? new RazorpayOptions();
+builder.Services.AddSingleton(razorpayOptions);
+if (razorpayOptions.IsConfigured)
+{
+    builder.Services.AddSingleton<IPaymentProvider>(sp =>
+        new RazorpayPaymentProvider(
+            sp.GetRequiredService<RazorpayOptions>(),
+            sp.GetRequiredService<ILogger<RazorpayPaymentProvider>>()));
+}
+
 builder.Services.AddSingleton<PaymentProviderRegistry>();
+builder.Services.AddScoped<PaymentReconciler>();
 
 // --- CORS for the React dev server ---
 const string SpaCors = "spa";

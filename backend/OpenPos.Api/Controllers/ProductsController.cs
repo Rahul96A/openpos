@@ -53,4 +53,46 @@ public class ProductsController : ControllerBase
         await _db.SaveChangesAsync();
         return CreatedAtAction(nameof(Get), new { id = p.Id }, ProductDto.From(p));
     }
+
+    /// <summary>Update a product. SKU may change but must stay unique.</summary>
+    [HttpPut("{id:guid}")]
+    public async Task<ActionResult<ProductDto>> Update(Guid id, UpdateProductRequest req)
+    {
+        var p = await _db.Products.FirstOrDefaultAsync(x => x.Id == id);
+        if (p is null) return NotFound();
+
+        if (string.IsNullOrWhiteSpace(req.Sku) || string.IsNullOrWhiteSpace(req.Name))
+            return BadRequest("Sku and Name are required.");
+        if (req.PriceMinor < 0)
+            return BadRequest("PriceMinor must be >= 0.");
+        if (req.StockQty < 0)
+            return BadRequest("StockQty must be >= 0.");
+        if (await _db.Products.AnyAsync(x => x.Sku == req.Sku && x.Id != id))
+            return Conflict($"Another product already uses SKU '{req.Sku}'.");
+
+        p.Sku = req.Sku.Trim();
+        p.Name = req.Name.Trim();
+        p.Description = req.Description;
+        p.PriceMinor = req.PriceMinor;
+        p.Currency = string.IsNullOrWhiteSpace(req.Currency) ? p.Currency : req.Currency;
+        p.StockQty = req.StockQty;
+        p.IsActive = req.IsActive;
+
+        await _db.SaveChangesAsync();
+        return Ok(ProductDto.From(p));
+    }
+
+    /// <summary>
+    /// Delete a product. Past orders are unaffected: order lines keep their
+    /// own name/price snapshot and reference the product only by id.
+    /// </summary>
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id)
+    {
+        var p = await _db.Products.FirstOrDefaultAsync(x => x.Id == id);
+        if (p is null) return NotFound();
+        _db.Products.Remove(p);
+        await _db.SaveChangesAsync();
+        return NoContent();
+    }
 }

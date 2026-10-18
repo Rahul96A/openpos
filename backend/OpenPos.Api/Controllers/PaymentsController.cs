@@ -13,11 +13,13 @@ public class PaymentsController : ControllerBase
 {
     private readonly PosDbContext _db;
     private readonly PaymentProviderRegistry _registry;
+    private readonly PaymentReconciler _reconciler;
 
-    public PaymentsController(PosDbContext db, PaymentProviderRegistry registry)
+    public PaymentsController(PosDbContext db, PaymentProviderRegistry registry, PaymentReconciler reconciler)
     {
         _db = db;
         _registry = registry;
+        _reconciler = reconciler;
     }
 
     /// <summary>List payment providers registered in this deployment.</summary>
@@ -81,7 +83,7 @@ public class PaymentsController : ControllerBase
 
         var provider = _registry.Resolve(payment.Provider);
         var status = await provider.GetStatusAsync(providerRef);
-        if (status.Ok) await ApplyOutcomeAsync(payment, status.Outcome, null);
+        if (status.Ok) await _reconciler.ApplyAsync(payment, status.Outcome, null);
 
         return Ok(PaymentDto.From(payment));
     }
@@ -115,30 +117,9 @@ public class PaymentsController : ControllerBase
         if (!sandbox.Settle(providerRef, outcome.Value))
             return NotFound("Gateway has no such intent.");
 
-        await ApplyOutcomeAsync(payment, outcome.Value,
+        await _reconciler.ApplyAsync(payment, outcome.Value,
             outcome == PaymentOutcome.Failed ? "Declined in sandbox simulation." : null);
 
         return Ok(PaymentDto.From(payment));
-    }
-
-    /// <summary>Map a gateway outcome onto the payment and its order, then persist.</summary>
-    private async Task ApplyOutcomeAsync(Payment payment, PaymentOutcome outcome, string? failureReason)
-    {
-        var (payStatus, orderStatus) = outcome switch
-        {
-            PaymentOutcome.Succeeded => (PaymentStatus.Succeeded, OrderStatus.Paid),
-            PaymentOutcome.Failed => (PaymentStatus.Failed, OrderStatus.Pending),
-            PaymentOutcome.Cancelled => (PaymentStatus.Cancelled, OrderStatus.Pending),
-            _ => (PaymentStatus.Initiated, OrderStatus.Pending)
-        };
-
-        if (payment.Status == payStatus) return; // idempotent
-
-        payment.Status = payStatus;
-        payment.FailureReason = failureReason;
-        payment.UpdatedAt = DateTimeOffset.UtcNow;
-        if (payment.Order is not null) payment.Order.Status = orderStatus;
-
-        await _db.SaveChangesAsync();
     }
 }
