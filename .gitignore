@@ -1,0 +1,22 @@
+# .NET
+bin/
+obj/
+*.user
+
+# EF Core SQLite database (regenerated on run)
+*.db
+*.db-shm
+*.db-wal
+
+# Node / Vite
+node_modules/
+dist/
+frontend/.env
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+*.suo
+Thumbs.db
+.DS_Store

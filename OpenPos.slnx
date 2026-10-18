@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/OpenPos.Api/OpenPos.Api.csproj" />
+  </Folder>
+</Solution>
