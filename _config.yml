@@ -1,0 +1,7 @@
+title: "openpos"
+exclude:
+  - ".gitignore"
+  - "OpenPos.slnx"
+  - "README.md"
+  - "backend"
+  - "frontend"
